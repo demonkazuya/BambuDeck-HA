@@ -1,9 +1,9 @@
 {
-  "version": "0.2.9",
-  "firmware_url": "https://github.com/demonkazuya/BambuDeck-HA/releases/download/v0.2.9/bambudeck.bin",
-  "url": "https://github.com/demonkazuya/BambuDeck-HA/releases/download/v0.2.9/bambudeck.bin",
-  "sha256": "f2f625b682c041c6aae355b006563504f0eb9700f3ed9b85a416de523a1e2baf",
-  "size_bytes": 1763536,
-  "md5": "f797947bf97e7287f0f174ccbb16c845",
-  "size": 1763536
+  "version": "0.2.10",
+  "firmware_url": "https://github.com/demonkazuya/BambuDeck-HA/releases/download/v0.2.10/bambudeck.bin",
+  "url": "https://github.com/demonkazuya/BambuDeck-HA/releases/download/v0.2.10/bambudeck.bin",
+  "sha256": "4197cd522cdc96b2cda0cb6392b2e2cf7e598b539044b35cade81027545775b3",
+  "size_bytes": 1765744,
+  "md5": "2b6c7fab550cf3907e05d5e52d9e3a7a",
+  "size": 1765744
 }

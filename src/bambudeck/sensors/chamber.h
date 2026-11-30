@@ -24,7 +24,7 @@ void bambudeck_chamber_timer_create()
 }
 
 extern void bambudeck_send_msg(BAMBUDECK_MESSAGE message, unsigned long long data);
-extern void bambudeck_ha_publish_chamber_temp(int temp);
+extern void bambudeck_ha_publish_chamber_temp(float temp);
 
 void bambudeck_chamber_requestTemperatures(lv_timer_t *timer)
 {
@@ -34,10 +34,12 @@ void bambudeck_chamber_requestTemperatures(lv_timer_t *timer)
     float rawTemp = bambudeck_chamber_sensors.getTempCByIndex(0);
     if (rawTemp > -50.0f && rawTemp < 125.0f && rawTemp != 85.0f)
     {
-        int temperatureC = round(rawTemp) + bambuDeckConfig.chamberSensorReadingDiff;
-        bambuStatus.chamber_temper = temperatureC;
+        float calibrated = rawTemp + (float)bambuDeckConfig.chamberSensorReadingDiff;
+        float rounded1 = roundf(calibrated * 10.0f) / 10.0f;
+        int temperatureC = (int)roundf(calibrated);
+        bambuStatus.chamber_temper = rounded1;
         bambudeck_send_msg(BAMBUDECK_ON_CHAMBER_TEMP, temperatureC);
-        bambudeck_ha_publish_chamber_temp(temperatureC);
+        bambudeck_ha_publish_chamber_temp(rounded1);
     }
     bambudeck_chamber_sensors.requestTemperatures();
     bambudeck_chamber_timer_create();

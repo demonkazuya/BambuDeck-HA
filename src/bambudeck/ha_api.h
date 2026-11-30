@@ -71,7 +71,7 @@ extern "C" void bambudeck_ha_on_error_dismissed(void)
 static volatile bool bambudeck_ha_cmd_pending = false;
 static char bambudeck_ha_cmd_path[96] = "";
 static char bambudeck_ha_cmd_body[768] = "";
-static volatile int bambudeck_ha_pending_chamber_temp = -999;
+static volatile float bambudeck_ha_pending_chamber_temp = -999.0f;
 static int bambudeck_ha_consecutive_fails = 0;
 static bool bambudeck_ha_was_connected = true;
 
@@ -246,9 +246,23 @@ inline void bambudeck_ha_move_axis(const String &axis, int distance)
     }
 }
 
-inline void bambudeck_ha_publish_chamber_temp(int temp)
+inline String bambudeck_ha_chamber_entity_id()
 {
-    if (temp > -50 && temp < 125)
+    String slug = String(bambuDeckConfig.printerName);
+    slug.trim();
+    slug.toLowerCase();
+    slug.replace(" ", "_");
+    slug.replace("-", "_");
+    if (slug.length() > 0)
+    {
+        return "sensor.bambudeck_" + slug + "_chamber_temperature";
+    }
+    return "sensor.bambudeck_chamber_temperature";
+}
+
+inline void bambudeck_ha_publish_chamber_temp(float temp)
+{
+    if (temp > -50.0f && temp < 125.0f)
     {
         bambudeck_ha_pending_chamber_temp = temp;
     }
@@ -407,6 +421,7 @@ inline bool bambudeck_ha_poll_status_worker()
                  "{% set ct = states('sensor.'~p~'_chamber_temperature') | float(0) %}"
                  "{% if ct == 0 %}{% set ct = states('sensor.'~p~'_chamber_temp') | float(0) %}{% endif %}"
                  "{% if ct == 0 %}{% set ct = states('sensor.'~p~'_enclosure_temperature') | float(0) %}{% endif %}"
+                 "{% if ct == 0 %}{% set ct = states('sensor.bambudeck_'~p~'_chamber_temperature') | float(0) %}{% endif %}"
                  "{% if ct == 0 %}{% set ct = states('sensor.bambudeck_chamber_temperature') | float(0) %}{% endif %}"
                  "{% set l_noz = states('sensor.'~p~'_left_nozzle_temperature') | float(states('sensor.'~p~'_left_nozzle_temp') | float(0)) %}"
                  "{% set r_noz = states('sensor.'~p~'_right_nozzle_temperature') | float(states('sensor.'~p~'_right_nozzle_temp') | float(0)) %}"
@@ -1297,20 +1312,38 @@ inline void bambudeck_ha_worker_task(void *param)
             bambudeck_ha_poll_now = true;
         }
 
-        if (bambudeck_ha_pending_chamber_temp > -50 && bambudeck_ha_pending_chamber_temp < 125 && bambudeck_ha_consecutive_fails < 2)
+        if (bambudeck_ha_pending_chamber_temp > -50.0f && bambudeck_ha_pending_chamber_temp < 125.0f && bambudeck_ha_consecutive_fails < 2)
         {
-            int temp = bambudeck_ha_pending_chamber_temp;
-            bambudeck_ha_pending_chamber_temp = -999;
-            DynamicJsonDocument doc(384);
-            doc["state"] = String(temp);
-            JsonObject attrs = doc.createNestedObject("attributes");
-            attrs["unit_of_measurement"] = "°C";
-            attrs["device_class"] = "temperature";
-            attrs["state_class"] = "measurement";
-            attrs["friendly_name"] = "BambuDeck Chamber Temperature";
-            String payload;
-            serializeJson(doc, payload);
-            bambudeck_ha_post("/api/states/sensor.bambudeck_chamber_temperature", payload, NULL, 2500);
+            static float lastPublishedTemp = -999.0f;
+            static unsigned long lastPublishMs = 0;
+            static String lastPublishedEntity = "";
+            float temp = bambudeck_ha_pending_chamber_temp;
+            bambudeck_ha_pending_chamber_temp = -999.0f;
+
+            String entityId = bambudeck_ha_chamber_entity_id();
+            if (entityId != lastPublishedEntity || fabsf(temp - lastPublishedTemp) >= 0.1f || (millis() - lastPublishMs >= 15000))
+            {
+                String pName = String(bambuDeckConfig.printerName);
+                pName.trim();
+                DynamicJsonDocument doc(384);
+                doc["state"] = String(temp, 1);
+                JsonObject attrs = doc.createNestedObject("attributes");
+                attrs["unit_of_measurement"] = "°C";
+                attrs["device_class"] = "temperature";
+                attrs["state_class"] = "measurement";
+                attrs["friendly_name"] = (pName.length() > 0)
+                                             ? (String("BambuDeck (") + pName + ") Chamber Temperature")
+                                             : String("BambuDeck Chamber Temperature");
+                String payload;
+                serializeJson(doc, payload);
+                int postCode = bambudeck_ha_post(String("/api/states/") + entityId, payload, NULL, 2500);
+                if (postCode >= 200 && postCode < 300)
+                {
+                    lastPublishedTemp = temp;
+                    lastPublishMs = millis();
+                    lastPublishedEntity = entityId;
+                }
+            }
         }
 
         if (bambudeck_selector_modal == NULL && (bambudeck_ha_poll_now || (millis() - lastPoll >= 3000)))

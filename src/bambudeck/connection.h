@@ -69,7 +69,7 @@ inline void bambudeck_ota_setup()
         bambudeck_ota_server.send(200, "application/json", json);
     });
     bambudeck_ota_server.on("/status", HTTP_GET, []() {
-        DynamicJsonDocument doc(768);
+        DynamicJsonDocument doc(1024);
         doc["ip"] = WiFi.localIP().toString();
         doc["printer"] = bambuDeckConfig.printerName;
         doc["heap"] = ESP.getFreeHeap();
@@ -81,6 +81,9 @@ inline void bambudeck_ota_setup()
         doc["tot_layers"] = bambuStatus.total_layers;
         doc["rem_s"] = bambuStatus.mc_left_time;
         doc["subtask"] = bambuStatus.subtask_name;
+        doc["has_ds18b20"] = bambudeck_has_ds18b20;
+        doc["chamber_temp"] = bambuStatus.chamber_temper;
+        doc["chamber_entity"] = bambudeck_ha_chamber_entity_id();
         doc["has_thumb"] = bambudeck_has_thumb;
         doc["thumb_retries"] = bambudeck_thumb_retry_count;
         doc["consec_fails"] = bambudeck_ha_consecutive_fails;
