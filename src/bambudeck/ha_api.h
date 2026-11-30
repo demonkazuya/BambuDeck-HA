@@ -1321,22 +1321,18 @@ inline void bambudeck_ha_worker_task(void *param)
             bambudeck_ha_pending_chamber_temp = -999.0f;
 
             String entityId = bambudeck_ha_chamber_entity_id();
-            if (entityId != lastPublishedEntity || fabsf(temp - lastPublishedTemp) >= 0.1f || (millis() - lastPublishMs >= 15000))
+            if (entityId != lastPublishedEntity || fabsf(temp - lastPublishedTemp) >= 0.1f || (millis() - lastPublishMs >= 30000))
             {
                 String pName = String(bambuDeckConfig.printerName);
                 pName.trim();
-                DynamicJsonDocument doc(384);
-                doc["state"] = String(temp, 1);
-                JsonObject attrs = doc.createNestedObject("attributes");
-                attrs["unit_of_measurement"] = "°C";
-                attrs["device_class"] = "temperature";
-                attrs["state_class"] = "measurement";
-                attrs["friendly_name"] = (pName.length() > 0)
-                                             ? (String("BambuDeck (") + pName + ") Chamber Temperature")
-                                             : String("BambuDeck Chamber Temperature");
+                DynamicJsonDocument doc(256);
+                doc["printer"] = pName;
+                doc["entity_id"] = entityId;
+                doc["temperature"] = serialized(String(temp, 1));
+                doc["unit_of_measurement"] = "°C";
                 String payload;
                 serializeJson(doc, payload);
-                int postCode = bambudeck_ha_post(String("/api/states/") + entityId, payload, NULL, 2500);
+                int postCode = bambudeck_ha_post("/api/events/bambudeck_chamber_temperature", payload, NULL, 2500);
                 if (postCode >= 200 && postCode < 300)
                 {
                     lastPublishedTemp = temp;

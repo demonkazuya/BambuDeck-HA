@@ -62,6 +62,25 @@ pio run -e esp32dev -t upload
 4. Select your printer from the discovered printers dropdown and tap **Save & Connect**.
 5. BambuDeck saves the configuration to internal flash, connects to your network, and starts displaying live telemetry!
 
+### 3. Optional: Expose DS18B20 Chamber Sensor in Home Assistant (with `unique_id`)
+If you attach a local DS18B20 sensor to GPIO 22, BambuDeck fires Home Assistant events (`bambudeck_chamber_temperature`) with `printer` and `temperature`. Add a trigger-based template sensor in Home Assistant (`template.yaml`) so the entity gets a `unique_id` and can be managed from the UI:
+
+```yaml
+- trigger:
+    - trigger: event
+      event_type: bambudeck_chamber_temperature
+      event_data:
+        printer: "p1s_01p09c4b0301467" # replace with your printer prefix
+  sensor:
+    - name: "BambuDeck (p1s_01p09c4b0301467) Chamber Temperature"
+      default_entity_id: sensor.bambudeck_p1s_01p09c4b0301467_chamber_temperature
+      unique_id: bambudeck_p1s_01p09c4b0301467_chamber_temperature
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      state: "{{ trigger.event.data.temperature | float }}"
+```
+
 ---
 
 ## 🌐 Updating Firmware
