@@ -187,7 +187,10 @@ static lv_obj_t *ui_mainScreenPercentLabel = NULL;
 
 static void ui_mainScreenPercentLabel_onDelete(lv_event_t *e)
 {
-    ui_mainScreenPercentLabel = NULL;
+    if (lv_event_get_target(e) == ui_mainScreenPercentLabel)
+    {
+        ui_mainScreenPercentLabel = NULL;
+    }
 }
 
 int printingLevelToIndex(int lvl)

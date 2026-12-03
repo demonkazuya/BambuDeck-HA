@@ -72,6 +72,7 @@ inline void bambudeck_ota_setup()
         DynamicJsonDocument doc(1024);
         doc["ip"] = WiFi.localIP().toString();
         doc["printer"] = bambuDeckConfig.printerName;
+        doc["screen_idx"] = bambuDeckConfig.currentScreenIndex;
         doc["heap"] = ESP.getFreeHeap();
         doc["uptime_s"] = millis() / 1000;
         doc["print_status"] = (int)bambuStatus.print_status;
