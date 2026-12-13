@@ -7,6 +7,12 @@ int hms_error_length = 2011;
 const char * const hms_error_keys[] PROGMEM = {
   "0500020000030012",
   "0500020000030013",
+  "0700210000020002",
+  "0702960000020002",
+  "0703920000010001",
+  "0500030000010021",
+  "0300180000010006",
+  "0701210000020005",
   "0703010000020010",
   "0700200000020017",
   "0703130000010003",
@@ -214,9 +220,6 @@ const char * const hms_error_keys[] PROGMEM = {
   "0C00030000020019",
   "0703930000020003",
   "0703920000020003",
-  "0701930000020003",
-  "0702930000020003",
-  "0702920000020003",
   "0703200000020013",
   "0703700000020001",
   "0701610000020001",
@@ -1107,12 +1110,9 @@ const char * const hms_error_keys[] PROGMEM = {
   "0703220000030001",
   "0700900000010003",
   "0700220000020017",
-  "0700210000020002",
-  "0702960000020002",
-  "0703920000010001",
-  "0500030000010021",
-  "0300180000010006",
-  "0701210000020005",
+  "0701930000020003",
+  "0702930000020003",
+  "0702920000020003",
   "0584040000010045",
   "0501040000010044",
   "0583050000010017",
@@ -2021,6 +2021,12 @@ const char * const hms_error_keys[] PROGMEM = {
 const char * const hms_error_values[] PROGMEM = {
   "",
   "",
+  "AMS A Slot 2 is empty; please insert a new filament.",
+  "AMS C Environmental temperature is too low, which will affect the drying capability.",
+  "AMS D The cooling fan of heater 1 is blocked, which may be due to the fan being stuck.",
+  "Hardware incompatible; please check the Micro Lidar.",
+  "The heatbed leveling data is abnormal. Please check whether there are any foreign objects on the heatbed and Z slider. If so, please remove them and try again.",
+  "AMS B Slot 2 filament has run out, and purging the old filament went abnormally; please check whether the filament is stuck in the tool head.",
   "AMS D The assist motor resistance is abnormal. The assist motor may be faulty.",
   "AMS A slot 1 assist motor is stalled, due to excessive resistance in the tube between AMS and the printer.",
   "The AMS D slot 4 motor torque control is malfunctioning. The current sensor may be faulty.",
@@ -2228,9 +2234,6 @@ const char * const hms_error_values[] PROGMEM = {
   "The Vision Encoder Plate is either not placed or incorrectly placed. Please ensure it is correctly positioned on the heatbed.",
   "The AMS D heater 2 cooling fan cannot start because the power adapter is not connected.",
   "The AMS D heater 1 cooling fan cannot start because the power adapter is not connected.",
-  "The AMS B heater 2 cooling fan cannot start because the power adapter is not connected.",
-  "The AMS C heater 2 cooling fan cannot start because the power adapter is not connected.",
-  "The AMS C heater 1 cooling fan cannot start because the power adapter is not connected.",
   "AMS D slot 1 feeder unit motor has no signal, which may be due to poor contact in the motor connector or a motor fault.",
   "Failed to pull out the filament from the extruder. Possible causes: clogged extruder or broken filament.",
   "The AMS B Slot 2 is overloaded. The filament may be tangled or the filament buffer may be stuck.",
@@ -3121,12 +3124,9 @@ const char * const hms_error_values[] PROGMEM = {
   "AMS D Slot 3 filament has run out. Please wait while old filament is purged.",
   "AMS A The exhaust valve 1 is not connected, which may be due to poor connector contact.",
   "AMS A slot 3 assist motor is stalled, due to excessive resistance in the tube between AMS and the printer.",
-  "AMS A Slot 2 is empty; please insert a new filament.",
-  "AMS C Environmental temperature is too low, which will affect the drying capability.",
-  "AMS D The cooling fan of heater 1 is blocked, which may be due to the fan being stuck.",
-  "Hardware incompatible; please check the Micro Lidar.",
-  "The heatbed leveling data is abnormal. Please check whether there are any foreign objects on the heatbed and Z slider. If so, please remove them and try again.",
-  "AMS B Slot 2 filament has run out, and purging the old filament went abnormally; please check whether the filament is stuck in the tool head.",
+  "The AMS B heater 2 cooling fan cannot start because the power adapter is not connected.",
+  "The AMS C heater 2 cooling fan cannot start because the power adapter is not connected.",
+  "The AMS C heater 1 cooling fan cannot start because the power adapter is not connected.",
   "The firmware of AMS-HT E does not match the printer. Please upgrade it on the \"Firmware\" page.",
   "The firmware of AMS B does not match the printer. Please upgrade it on the \"Firmware\" page.",
   "AMS-HT D certification failed. Please reconnect the cable or restart the printer.",
@@ -4032,7 +4032,7 @@ const char * const hms_error_values[] PROGMEM = {
   ""
 };
 
-int device_error_length = 490;
+int device_error_length = 492;
 
 const char * const device_error_keys[] PROGMEM = {
   "07038012",
@@ -4524,7 +4524,9 @@ const char * const device_error_keys[] PROGMEM = {
   "0500404D",
   "0502401A",
   "0500404E",
-  "0502C01B"
+  "0502C01B",
+  "0500404F",
+  "05004053"
 };
 
 const char * const device_error_values[] PROGMEM = {
@@ -4663,7 +4665,7 @@ const char * const device_error_values[] PROGMEM = {
   "Binding failed. Please retry or restart the device and retry.",
   "First layer defects were detected by the Micro Lidar. Please check the quality of the printed model before continuing your print.",
   "AMS failed to pull back filament. This could be due to a stuck spool or the end of the filament being stuck in the path.",
-  "Jobs are not allowed to be sent while updating logs.",
+  "Logs are uploading. Please wait until the upload is complete before sending a task.",
   "Cloud access rejected. If you have tried multiple times and are still failing, please contact customer support.",
   "Filament is still loaded from the AMS after it has been disabled. Please unload the filament, load from the spool holder, and restart printing.",
   "Tasks are not allowed to be sent while updating firmware.",
@@ -5017,7 +5019,9 @@ const char * const device_error_values[] PROGMEM = {
   "An unauthorized upgrade command has been detected and blocked.",
   "Authorized slicing feature detected. Ensure all required authorizations are obtained before use. Bambu Lab cannot authorize such use of the product and assumes no liability for any use undertaken without the required authorizations, or otherwise not in compliance with applicable requirements or laws. Please check the Assistant for details.",
   "Algorithm logic description: A version upgraded via an offline package will fail to be fixed through an online firmware repair.",
-  "The current hotend type does not match the filament type, and loading operation is not supported."
+  "The current hotend type does not match the filament type, and loading operation is not supported.",
+  "Abnormal motherboard hardware information detected. This upgrade has been blocked. Please restart your device and retry the upgrade.",
+  "The device is currently in the automatic firmware download phase. Please wait for the download to complete before retriggering the upgrade."
 };
 
 int message_containing_retry_total = 19;

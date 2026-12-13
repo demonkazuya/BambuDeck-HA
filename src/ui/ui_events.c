@@ -411,6 +411,11 @@ void bambudeck_hide_feed_dialog(void)
     }
 }
 
+bool bambudeck_is_feed_dialog_open(void)
+{
+    return bambudeck_feed_modal != NULL;
+}
+
 void bambudeck_feed_check_timeout(void)
 {
     if (bambudeck_feed_modal != NULL)

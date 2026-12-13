@@ -265,11 +265,16 @@ extern "C" void bambudeck_feed_wipe_and_shake(void)
 
 extern "C" void bambudeck_feed_done_notify(void)
 {
+    bambudeck_ha_dismiss_active_error();
     DynamicJsonDocument doc(256);
     if (strlen(bambudeck_selected_device_id) > 0)
         doc["device_id"] = (const char *)bambudeck_selected_device_id;
     bambudeck_ha_call_service("bambu_lab", "done_load_filament", doc);
-    bambudeck_ha_press_button("resume_printing");
+    if (bambuStatus.print_status == BAMBUDECK_PRINT_STATUS_PAUSED)
+    {
+        bambudeck_ha_press_button("resume_printing");
+    }
+    bambudeck_ha_poll_now = true;
 }
 
 extern "C" void bambudeck_feed_retry_notify(void)
@@ -353,11 +358,16 @@ inline void bambudeck_device_command_ams_control(lv_msg_t *m)
     }
     else if (strcmp(action, "done") == 0)
     {
-        bambudeck_ha_press_button("resume_printing");
+        bambudeck_ha_dismiss_active_error();
         DynamicJsonDocument doc(256);
         if (strlen(bambudeck_selected_device_id) > 0)
             doc["device_id"] = (const char *)bambudeck_selected_device_id;
         bambudeck_ha_call_service("bambu_lab", "done_load_filament", doc);
+        if (bambuStatus.print_status == BAMBUDECK_PRINT_STATUS_PAUSED)
+        {
+            bambudeck_ha_press_button("resume_printing");
+        }
+        bambudeck_ha_poll_now = true;
     }
     else if (strcmp(action, "pause") == 0)
     {
@@ -370,14 +380,15 @@ inline void bambudeck_device_command_ams_control(lv_msg_t *m)
 inline void bambudeck_device_command_clean_print_error(lv_msg_t *m)
 {
     (void)m;
-    bambudeck_ha_press_button("resume_printing");
+    bambudeck_ha_dismiss_active_error();
     DynamicJsonDocument doc(256);
     if (strlen(bambudeck_selected_device_id) > 0)
         doc["device_id"] = (const char *)bambudeck_selected_device_id;
-    else if (strlen(bambuDeckConfig.printerName) > 0)
-        doc["entity_id"] = String("sensor.") + String(bambuDeckConfig.printerName) + "_print_status";
-    doc["command"] = "clean_print_error";
-    bambudeck_ha_call_service("bambu_lab", "send_command", doc);
+    bambudeck_ha_call_service("bambu_lab", "done_load_filament", doc);
+    if (bambuStatus.print_status == BAMBUDECK_PRINT_STATUS_PAUSED)
+    {
+        bambudeck_ha_press_button("resume_printing");
+    }
     bambudeck_ha_poll_now = true;
 }
 

@@ -26,6 +26,10 @@ static uint8_t *bambudeck_thumb_pixels = NULL;
 static lv_img_dsc_t bambudeck_thumb_dsc;
 static volatile bool bambudeck_has_thumb = false;
 static char bambudeck_last_thumb_key[128] = "";
+static char bambudeck_last_cover_state[48] = "";
+static bool bambudeck_thumb_needs_download = false;
+static unsigned long bambudeck_thumb_print_start_ms = 0;
+static bool bambudeck_thumb_was_printing = false;
 static int bambudeck_thumb_retry_count = 0;
 static unsigned long bambudeck_thumb_last_attempt_ms = 0;
 
@@ -363,6 +367,9 @@ extern "C" void bambudeck_thumbnail_clear(void)
 {
     bambudeck_has_thumb = false;
     bambudeck_last_thumb_key[0] = '\0';
+    bambudeck_last_cover_state[0] = '\0';
+    bambudeck_thumb_needs_download = false;
+    bambudeck_thumb_was_printing = false;
     bambudeck_thumb_retry_count = 0;
     bambudeck_thumb_last_attempt_ms = 0;
 }
@@ -453,10 +460,17 @@ inline void bambudeck_thumbnail_check_download()
             bambudeck_thumbnail_clear();
             bambudeck_ha_ui_dirty = true;
         }
+        bambudeck_thumb_was_printing = isPrinting;
         return;
     }
 
-    // Key thumbnail by print subtask name if printing, so periodic HA cover_state timestamp updates don't reload & clear it
+    if (isPrinting && !bambudeck_thumb_was_printing)
+    {
+        bambudeck_thumb_print_start_ms = millis();
+    }
+    bambudeck_thumb_was_printing = isPrinting;
+
+    // Key thumbnail by print subtask name while printing so periodic HA timestamp ticks don't reload it
     char currentKey[128];
     if (isPrinting && strlen(bambuStatus.subtask_name) > 0)
     {
@@ -469,17 +483,40 @@ inline void bambudeck_thumbnail_check_download()
 
     if (strcmp(currentKey, bambudeck_last_thumb_key) != 0)
     {
+        size_t entLen = strlen(bambudeck_ha_cover_entity);
+        bool sameEntityAndCover = (!isPrinting && bambudeck_has_thumb &&
+                                   strncmp(bambudeck_last_thumb_key, bambudeck_ha_cover_entity, entLen) == 0 &&
+                                   bambudeck_last_thumb_key[entLen] == '|' &&
+                                   strcmp(bambudeck_ha_cover_state, bambudeck_last_cover_state) == 0);
         strncpy(bambudeck_last_thumb_key, currentKey, sizeof(bambudeck_last_thumb_key) - 1);
-        bambudeck_thumb_retry_count = 0;
-        bambudeck_thumb_last_attempt_ms = 0;
-        // Keep existing thumbnail while downloading new one so screen doesn't flicker or lose icon!
-        if (!isPrinting)
+        bambudeck_last_thumb_key[sizeof(bambudeck_last_thumb_key) - 1] = '\0';
+
+        if (!sameEntityAndCover)
         {
-            bambudeck_has_thumb = false;
+            bambudeck_thumb_needs_download = true;
+            bambudeck_thumb_retry_count = 0;
+            bambudeck_thumb_last_attempt_ms = 0;
+            if (isPrinting)
+            {
+                bambudeck_thumb_print_start_ms = millis();
+            }
+            else
+            {
+                bambudeck_has_thumb = false;
+            }
         }
     }
+    else if (isPrinting &&
+             (millis() - bambudeck_thumb_print_start_ms < 120000UL) &&
+             strcmp(bambudeck_ha_cover_state, bambudeck_last_cover_state) != 0)
+    {
+        // HA extracts the 3MF cover asynchronously after subtask_name updates; re-fetch when cover timestamp updates early in print
+        bambudeck_thumb_needs_download = true;
+        bambudeck_thumb_retry_count = 0;
+        bambudeck_thumb_last_attempt_ms = 0;
+    }
 
-    if (bambudeck_has_thumb && isPrinting)
+    if (!bambudeck_thumb_needs_download && bambudeck_has_thumb)
         return;
 
     if (bambudeck_thumb_retry_count >= BAMBUDECK_THUMB_MAX_RETRIES)
@@ -506,6 +543,8 @@ inline void bambudeck_thumbnail_check_download()
         return;
 
     bambudeck_thumb_last_attempt_ms = millis();
+    char fetchedCoverState[48] = "";
+    strncpy(fetchedCoverState, bambudeck_ha_cover_state, sizeof(fetchedCoverState) - 1);
 
     BambuStreamingPngCtx *ctx = bambudeck_png_ctx_alloc();
     if (ctx == NULL)
@@ -664,6 +703,9 @@ inline void bambudeck_thumbnail_check_download()
     if (ok)
     {
         bambudeck_has_thumb = true;
+        bambudeck_thumb_needs_download = false;
+        strncpy(bambudeck_last_cover_state, fetchedCoverState, sizeof(bambudeck_last_cover_state) - 1);
+        bambudeck_last_cover_state[sizeof(bambudeck_last_cover_state) - 1] = '\0';
         bambudeck_ha_ui_dirty = true;
     }
 }

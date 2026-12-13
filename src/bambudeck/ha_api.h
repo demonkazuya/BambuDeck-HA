@@ -21,6 +21,7 @@ extern bool bambudeck_has_ds18b20;
 extern "C" void bambudeck_thumbnail_update_ui(void);
 extern void bambudeck_thumbnail_check_download(void);
 extern void bambudeck_thumbnail_clear(void);
+extern "C" bool bambudeck_is_feed_dialog_open(void);
 
 struct BambuDiscoveredPrinter
 {
@@ -57,6 +58,7 @@ static int bambudeck_ams_tray_count = 0;
 
 static char bambudeck_ha_pending_error_msg[256] = "";
 static enum BambuDeckDialogButtonStyle bambudeck_ha_pending_error_style = ONLY_CONFIRM;
+static uint32_t bambudeck_ha_pending_error_code = 0;
 static volatile bool bambudeck_ha_pending_error_show = false;
 static volatile bool bambudeck_ha_pending_error_hide = false;
 static char bambudeck_ha_active_error[256] = "";
@@ -65,12 +67,30 @@ static unsigned long bambudeck_ha_error_dismissed_time = 0;
 extern "C" void bambudeck_ha_on_error_dismissed(void)
 {
     bambudeck_ha_error_dismissed_time = millis();
+    bambudeck_ha_active_error[0] = '\0';
+    bambudeck_ha_pending_error_msg[0] = '\0';
+    bambudeck_ha_pending_error_code = 0;
+    bambudeck_ha_pending_error_show = false;
+    bambuStatus.print_error = 0;
 }
 
-// Non-blocking command queue from UI -> HTTP worker
-static volatile bool bambudeck_ha_cmd_pending = false;
-static char bambudeck_ha_cmd_path[96] = "";
-static char bambudeck_ha_cmd_body[768] = "";
+extern "C" inline void bambudeck_ha_dismiss_active_error(void)
+{
+    bambudeck_ha_on_error_dismissed();
+    bambudeck_ha_pending_error_hide = true;
+}
+
+// Non-blocking FIFO command queue from UI -> HTTP worker (prevents rapid bursts dropping commands)
+#define BAMBUDECK_HA_CMD_QUEUE_SIZE 12
+struct BambuHaCmdSlot
+{
+    char path[96];
+    char body[768];
+};
+static BambuHaCmdSlot bambudeck_ha_cmd_queue[BAMBUDECK_HA_CMD_QUEUE_SIZE];
+static volatile int bambudeck_ha_cmd_head = 0;
+static volatile int bambudeck_ha_cmd_tail = 0;
+static portMUX_TYPE bambudeck_ha_cmd_mux = portMUX_INITIALIZER_UNLOCKED;
 static volatile float bambudeck_ha_pending_chamber_temp = -999.0f;
 static int bambudeck_ha_consecutive_fails = 0;
 static bool bambudeck_ha_was_connected = true;
@@ -189,17 +209,36 @@ inline int bambudeck_ha_post(const String &path, const String &jsonPayload, Stri
 
 inline void bambudeck_ha_call_service(const char *domain, const char *service, JsonDocument &serviceData)
 {
-    uint32_t startWait = millis();
-    while (bambudeck_ha_cmd_pending && (millis() - startWait < 300))
-    {
-        vTaskDelay(pdMS_TO_TICKS(10));
-    }
     String body;
     serializeJson(serviceData, body);
     String path = String("/api/services/") + domain + "/" + service;
-    strncpy(bambudeck_ha_cmd_path, path.c_str(), sizeof(bambudeck_ha_cmd_path) - 1);
-    strncpy(bambudeck_ha_cmd_body, body.c_str(), sizeof(bambudeck_ha_cmd_body) - 1);
-    bambudeck_ha_cmd_pending = true;
+
+    uint32_t startWait = millis();
+    bool enqueued = false;
+    while (millis() - startWait < 500)
+    {
+        portENTER_CRITICAL(&bambudeck_ha_cmd_mux);
+        int nextTail = (bambudeck_ha_cmd_tail + 1) % BAMBUDECK_HA_CMD_QUEUE_SIZE;
+        if (nextTail != bambudeck_ha_cmd_head)
+        {
+            BambuHaCmdSlot &slot = bambudeck_ha_cmd_queue[bambudeck_ha_cmd_tail];
+            strncpy(slot.path, path.c_str(), sizeof(slot.path) - 1);
+            slot.path[sizeof(slot.path) - 1] = '\0';
+            strncpy(slot.body, body.c_str(), sizeof(slot.body) - 1);
+            slot.body[sizeof(slot.body) - 1] = '\0';
+            bambudeck_ha_cmd_tail = nextTail;
+            enqueued = true;
+        }
+        portEXIT_CRITICAL(&bambudeck_ha_cmd_mux);
+        if (enqueued)
+            break;
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+
+    if (!enqueued)
+    {
+        ConsoleError.printf("[BambuDeck][HA] Command queue full, dropping %s\n", path.c_str());
+    }
     bambudeck_ha_poll_now = true;
 }
 
@@ -432,11 +471,14 @@ inline bool bambudeck_ha_poll_status_worker()
                  "{% set noz_typ = states('sensor.'~p~'_nozzle_type') %}"
                  "{% set noz_dia = states('sensor.'~p~'_nozzle_diameter') %}"
                  "{% set act_noz = states('sensor.'~p~'_active_nozzle') or states('sensor.'~p~'_active_extruder') or '0' %}"
-                 "{% set pe = states('sensor.'~p~'_print_error') %}"
-                 "{% set ped = state_attr('sensor.'~p~'_print_error', 'description') or state_attr('sensor.'~p~'_print_error', 'message') or '' %}"
-                 "{% set pec = state_attr('sensor.'~p~'_print_error', 'code') or '' %}"
-                 "{% set hms = states('sensor.'~p~'_hms') | int(0) %}"
-                 "{% set hmsd = state_attr('sensor.'~p~'_hms', 'description') or state_attr('sensor.'~p~'_hms', 'errors') or '' %}"
+                 "{% set pe_bs = states('binary_sensor.'~p~'_print_error') %}"
+                 "{% set pe_s = states('sensor.'~p~'_print_error') %}"
+                 "{% set pe = '1' if pe_bs == 'on' else (pe_s if pe_s not in ['unknown','unavailable','None','0',''] else '0') %}"
+                 "{% set hms_bs = states('binary_sensor.'~p~'_hms_errors') %}"
+                 "{% set ped = (state_attr('binary_sensor.'~p~'_print_error', 'error') or state_attr('binary_sensor.'~p~'_print_error', 'description') or '') if pe_bs == 'on' else (state_attr('sensor.'~p~'_print_error', 'description') or state_attr('sensor.'~p~'_print_error', 'message') or '') %}"
+                 "{% set pec = (state_attr('binary_sensor.'~p~'_print_error', 'code') or '') if pe_bs == 'on' else ((state_attr('binary_sensor.'~p~'_hms_errors', '1-Code') or '') if hms_bs == 'on' else (state_attr('sensor.'~p~'_print_error', 'code') or '')) %}"
+                 "{% set hms = (state_attr('binary_sensor.'~p~'_hms_errors', 'Count') | int(1)) if hms_bs == 'on' else (states('sensor.'~p~'_hms') | int(0)) %}"
+                 "{% set hmsd = (state_attr('binary_sensor.'~p~'_hms_errors', '1-Error') or '') if hms_bs == 'on' else (state_attr('sensor.'~p~'_hms', 'description') or state_attr('sensor.'~p~'_hms', 'errors') or '') %}"
                  "{% set std = state_attr('sensor.'~p~'_print_status', 'message') or state_attr('sensor.'~p~'_print_status', 'error') or '' %}"
                  "{% set ext_e = 'sensor.'~p~'_externalspool_external_spool' if states('sensor.'~p~'_externalspool_external_spool') not in ['unknown','unavailable','None',''] else ('sensor.'~p~'_external_spool' if states('sensor.'~p~'_external_spool') not in ['unknown','unavailable','None',''] else '') %}"
                  "{% set ext_d = device_id(ext_e) or device_id('sensor.'~p~'_externalspool_external_spool') or device_id('sensor.'~p~'_external_spool') or '' %}"
@@ -873,27 +915,38 @@ inline bool bambudeck_ha_poll_status_worker()
     const char *stDesc = doc["std"] | "";
 
     uint32_t errNum = 0;
-    if (peRaw != NULL && peRaw[0] != '\0' && strcmp(peRaw, "0") != 0)
-    {
-        char *endptr = NULL;
-        errNum = (uint32_t)strtoul(peRaw, &endptr, 10);
-        if (errNum == 0 && endptr == peRaw)
-        {
-            errNum = (uint32_t)strtoul(peRaw, &endptr, 16);
-        }
-    }
-    if (errNum == 0 && peCode != NULL && peCode[0] != '\0')
+    bool peActive = (peRaw != NULL && peRaw[0] != '\0' && strcmp(peRaw, "0") != 0 && strcmp(peRaw, "off") != 0 && strcmp(peRaw, "unknown") != 0 && strcmp(peRaw, "unavailable") != 0);
+    if (peCode != NULL && peCode[0] != '\0')
     {
         String cleanCode = String(peCode);
         cleanCode.replace(" ", "");
+        cleanCode.replace("_", "");
+        cleanCode.replace("-", "");
         errNum = (uint32_t)strtoul(cleanCode.c_str(), NULL, 16);
+    }
+    if (errNum == 0 && peActive && strcmp(peRaw, "1") != 0 && strcmp(peRaw, "on") != 0)
+    {
+        String cleanRaw = String(peRaw);
+        cleanRaw.replace(" ", "");
+        cleanRaw.replace("_", "");
+        cleanRaw.replace("-", "");
+        char *endptr = NULL;
+        uint32_t decVal = (uint32_t)strtoul(cleanRaw.c_str(), &endptr, 10);
+        if (endptr != cleanRaw.c_str() && *endptr == '\0')
+        {
+            errNum = decVal;
+        }
+        else
+        {
+            errNum = (uint32_t)strtoul(cleanRaw.c_str(), NULL, 16);
+        }
     }
 
     bool hasError = false;
     char errorText[256] = "";
     enum BambuDeckDialogButtonStyle btnStyle = ONLY_CONFIRM;
 
-    if (errNum > 0 || (peDesc && strlen(peDesc) > 0) || hmsCnt > 0 || (st == "failed" && stDesc && strlen(stDesc) > 0))
+    if (peActive || errNum > 0 || (peDesc && strlen(peDesc) > 0) || hmsCnt > 0 || (st == "failed" && stDesc && strlen(stDesc) > 0))
     {
         hasError = true;
         bambuStatus.print_error = errNum;
@@ -903,6 +956,12 @@ inline bool bambudeck_ha_poll_status_worker()
 
         bool hasRetry = (errNum > 0) ? bambudeck_errors_deviceErrorHasRetry(hexStr) : false;
         bool hasDone = (errNum > 0) ? bambudeck_errors_deviceErrorHasDone(hexStr) : false;
+
+        if (errNum == 0x07FF8007 || errNum == 0x07FFC00A || (peDesc && strstr(peDesc, "Done") != NULL))
+        {
+            hasRetry = true;
+            hasDone = true;
+        }
 
         const char *dictMsg = (errNum > 0) ? bambudeck_errors_getDeviceError(hexStr) : NULL;
         if (dictMsg != NULL && strlen(dictMsg) > 0)
@@ -949,6 +1008,7 @@ inline bool bambudeck_ha_poll_status_worker()
                 strncpy(bambudeck_ha_active_error, errorText, sizeof(bambudeck_ha_active_error) - 1);
                 strncpy(bambudeck_ha_pending_error_msg, errorText, sizeof(bambudeck_ha_pending_error_msg) - 1);
                 bambudeck_ha_pending_error_style = btnStyle;
+                bambudeck_ha_pending_error_code = errNum;
                 bambudeck_ha_pending_error_show = true;
                 bambudeck_ha_pending_error_hide = false;
             }
@@ -956,9 +1016,10 @@ inline bool bambudeck_ha_poll_status_worker()
     }
     else
     {
-        if (bambudeck_ha_active_error[0] != '\0')
+        if (bambudeck_ha_active_error[0] != '\0' || bambuStatus.print_error != 0)
         {
             bambudeck_ha_active_error[0] = '\0';
+            bambudeck_ha_pending_error_code = 0;
             bambuStatus.print_error = 0;
             bambudeck_ha_pending_error_hide = true;
             bambudeck_ha_pending_error_show = false;
@@ -1272,7 +1333,11 @@ inline void bambudeck_ha_process_ui()
     if (bambudeck_ha_pending_error_show)
     {
         bambudeck_ha_pending_error_show = false;
-        ui_hmsPanel_show(bambudeck_ha_pending_error_msg, bambudeck_ha_pending_error_style);
+        bool isFeedPrompt = (bambudeck_ha_pending_error_code == 0x07FF8007 || bambudeck_ha_pending_error_code == 0x07FFC00A);
+        if (!(isFeedPrompt && bambudeck_is_feed_dialog_open()))
+        {
+            ui_hmsPanel_show(bambudeck_ha_pending_error_msg, bambudeck_ha_pending_error_style);
+        }
     }
 
     bambudeck_feed_check_timeout();
@@ -1303,13 +1368,26 @@ inline void bambudeck_ha_worker_task(void *param)
     unsigned long lastPoll = millis();
     for (;;)
     {
-        if (bambudeck_ha_cmd_pending)
+        while (true)
         {
-            bambudeck_ha_cmd_pending = false;
-            String path = String(bambudeck_ha_cmd_path);
-            String body = String(bambudeck_ha_cmd_body);
-            bambudeck_ha_post(path, body, NULL, 3000);
+            char cmdPath[96] = "";
+            char cmdBody[768] = "";
+            bool hasCmd = false;
+            portENTER_CRITICAL(&bambudeck_ha_cmd_mux);
+            if (bambudeck_ha_cmd_head != bambudeck_ha_cmd_tail)
+            {
+                BambuHaCmdSlot &slot = bambudeck_ha_cmd_queue[bambudeck_ha_cmd_head];
+                strncpy(cmdPath, slot.path, sizeof(cmdPath) - 1);
+                strncpy(cmdBody, slot.body, sizeof(cmdBody) - 1);
+                bambudeck_ha_cmd_head = (bambudeck_ha_cmd_head + 1) % BAMBUDECK_HA_CMD_QUEUE_SIZE;
+                hasCmd = true;
+            }
+            portEXIT_CRITICAL(&bambudeck_ha_cmd_mux);
+            if (!hasCmd)
+                break;
+            bambudeck_ha_post(String(cmdPath), String(cmdBody), NULL, 3000);
             bambudeck_ha_poll_now = true;
+            vTaskDelay(pdMS_TO_TICKS(20));
         }
 
         if (bambudeck_ha_pending_chamber_temp > -50.0f && bambudeck_ha_pending_chamber_temp < 125.0f && bambudeck_ha_consecutive_fails < 2)
