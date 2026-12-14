@@ -91,6 +91,7 @@ static BambuHaCmdSlot bambudeck_ha_cmd_queue[BAMBUDECK_HA_CMD_QUEUE_SIZE];
 static volatile int bambudeck_ha_cmd_head = 0;
 static volatile int bambudeck_ha_cmd_tail = 0;
 static portMUX_TYPE bambudeck_ha_cmd_mux = portMUX_INITIALIZER_UNLOCKED;
+static volatile unsigned long bambudeck_ha_cooldown_check_at = 0;
 static volatile float bambudeck_ha_pending_chamber_temp = -999.0f;
 static int bambudeck_ha_consecutive_fails = 0;
 static bool bambudeck_ha_was_connected = true;
@@ -264,6 +265,29 @@ inline void bambudeck_ha_send_gcode(const String &gcode)
     }
     doc["command"] = gcode;
     bambudeck_ha_call_service("bambu_lab", "send_command", doc);
+}
+
+extern "C" inline void bambudeck_ha_cooldown_nozzle_now(void)
+{
+    if (strlen(bambuDeckConfig.printerName) > 0)
+    {
+        DynamicJsonDocument doc(256);
+        doc["entity_id"] = String("number.") + String(bambuDeckConfig.printerName) + "_nozzle_target_temperature";
+        doc["value"] = 0;
+        bambudeck_ha_call_service("number", "set_value", doc);
+    }
+    bambudeck_ha_send_gcode("M104 S0\n");
+}
+
+inline void bambudeck_ha_schedule_cooldown_check(uint32_t delayMs = 3000)
+{
+    unsigned long target = millis() + delayMs;
+    bambudeck_ha_cooldown_check_at = (target == 0) ? 1 : target;
+}
+
+inline void bambudeck_ha_cancel_cooldown_check(void)
+{
+    bambudeck_ha_cooldown_check_at = 0;
 }
 
 inline void bambudeck_ha_move_axis(const String &axis, int distance)
@@ -1417,6 +1441,27 @@ inline void bambudeck_ha_worker_task(void *param)
                     lastPublishMs = millis();
                     lastPublishedEntity = entityId;
                 }
+            }
+        }
+
+        unsigned long cooldownAt = bambudeck_ha_cooldown_check_at;
+        if (cooldownAt != 0 && (long)(millis() - cooldownAt) >= 0)
+        {
+            bambudeck_ha_cooldown_check_at = 0;
+            if (bambudeck_selector_modal == NULL)
+            {
+                lastPoll = millis();
+                if (bambudeck_ha_poll_status_worker())
+                {
+                    bambudeck_thumbnail_check_download();
+                }
+            }
+            bool activePrint = (bambuStatus.print_status == BAMBUDECK_PRINT_STATUS_RUNNING ||
+                                bambuStatus.print_status == BAMBUDECK_PRINT_STATUS_PAUSED ||
+                                bambuStatus.print_status == BAMBUDECK_PRINT_STATUS_PREPARE);
+            if (!activePrint && bambuStatus.nozzle_target_temper > 0)
+            {
+                bambudeck_ha_cooldown_nozzle_now();
             }
         }
 

@@ -158,6 +158,7 @@ inline void bambudeck_device_onNozzleDown(lv_msg_t *m)
 
 inline void bambudeck_device_start_preheat_nozzle(int temp = 250)
 {
+    bambudeck_ha_cancel_cooldown_check();
     controlMode.target_nozzle_temper = temp;
     bambuStatus.nozzle_target_temper = temp;
     bambudeck_device_set_nozzle_target_temp();
@@ -170,8 +171,7 @@ inline void bambudeck_device_cooldown_nozzle()
 {
     controlMode.target_nozzle_temper = 0;
     bambuStatus.nozzle_target_temper = 0;
-    bambudeck_device_set_nozzle_target_temp();
-    bambudeck_device_gcode_line("M104 S0\n");
+    bambudeck_ha_cooldown_nozzle_now();
 }
 
 extern "C" void bambudeck_start_preheat_nozzle(int temp)
@@ -251,15 +251,20 @@ extern "C" void bambudeck_feed_retract_more(void)
 
 extern "C" void bambudeck_feed_wipe_and_shake(void)
 {
+    bool coolAfter = (bambuStatus.print_status != BAMBUDECK_PRINT_STATUS_PAUSED);
     if (bambudeck_is_a1_series)
     {
         // OrcaSlicer wiper sequence for A1:
-        bambudeck_device_gcode_line("M400\nG1 X-38.2 F18000\nG1 X-48.2 F3000\nG1 X-38.2 F18000\nG1 X-48.2 F3000\nG1 X-38.2 F18000\nG1 X-48.2 F3000\nM400\n");
+        bambudeck_device_gcode_line(coolAfter
+                                        ? "M400\nG1 X-38.2 F18000\nG1 X-48.2 F3000\nG1 X-38.2 F18000\nG1 X-48.2 F3000\nG1 X-38.2 F18000\nG1 X-48.2 F3000\nM400\nM104 S0\n"
+                                        : "M400\nG1 X-38.2 F18000\nG1 X-48.2 F3000\nG1 X-38.2 F18000\nG1 X-48.2 F3000\nG1 X-38.2 F18000\nG1 X-48.2 F3000\nM400\n");
     }
     else
     {
         // OrcaSlicer shake to drop poop into chute & wipe sequence for X1/P1:
-        bambudeck_device_gcode_line("M400\nG1 X70 Y265 F15000\nG1 X80 F15000\nG1 X60\nG1 X80\nG1 X60\nG1 X80\nG1 X100 F5000\nG1 X165 F15000\nG1 Y250 F12000\nM400\n");
+        bambudeck_device_gcode_line(coolAfter
+                                        ? "M400\nG1 X70 Y265 F15000\nG1 X80 F15000\nG1 X60\nG1 X80\nG1 X60\nG1 X80\nG1 X100 F5000\nG1 X165 F15000\nG1 Y250 F12000\nM400\nM104 S0\n"
+                                        : "M400\nG1 X70 Y265 F15000\nG1 X80 F15000\nG1 X60\nG1 X80\nG1 X60\nG1 X80\nG1 X100 F5000\nG1 X165 F15000\nG1 Y250 F12000\nM400\n");
     }
 }
 
@@ -273,6 +278,11 @@ extern "C" void bambudeck_feed_done_notify(void)
     if (bambuStatus.print_status == BAMBUDECK_PRINT_STATUS_PAUSED)
     {
         bambudeck_ha_press_button("resume_printing");
+    }
+    else
+    {
+        bambudeck_device_cooldown_nozzle();
+        bambudeck_ha_schedule_cooldown_check(4500);
     }
     bambudeck_ha_poll_now = true;
 }
@@ -366,6 +376,11 @@ inline void bambudeck_device_command_ams_control(lv_msg_t *m)
         if (bambuStatus.print_status == BAMBUDECK_PRINT_STATUS_PAUSED)
         {
             bambudeck_ha_press_button("resume_printing");
+        }
+        else
+        {
+            bambudeck_device_cooldown_nozzle();
+            bambudeck_ha_schedule_cooldown_check(4500);
         }
         bambudeck_ha_poll_now = true;
     }

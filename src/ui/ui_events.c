@@ -239,7 +239,6 @@ static void bambudeck_feed_on_done(lv_event_t *e)
         bambudeck_feed_wipe_and_shake();
     }
     bambudeck_feed_done_notify();
-    bambudeck_cooldown_nozzle();
     bambudeck_hide_feed_dialog();
 }
 
