@@ -62,12 +62,25 @@ static uint32_t bambudeck_ha_pending_error_code = 0;
 static volatile bool bambudeck_ha_pending_error_show = false;
 static volatile bool bambudeck_ha_pending_error_hide = false;
 static char bambudeck_ha_active_error[256] = "";
+static uint32_t bambudeck_ha_active_error_code = 0;
+static char bambudeck_ha_dismissed_error[256] = "";
+static uint32_t bambudeck_ha_dismissed_code = 0;
 static unsigned long bambudeck_ha_error_dismissed_time = 0;
 
 extern "C" void bambudeck_ha_on_error_dismissed(void)
 {
     bambudeck_ha_error_dismissed_time = millis();
+    if (bambudeck_ha_active_error[0] != '\0')
+    {
+        strncpy(bambudeck_ha_dismissed_error, bambudeck_ha_active_error, sizeof(bambudeck_ha_dismissed_error) - 1);
+        bambudeck_ha_dismissed_error[sizeof(bambudeck_ha_dismissed_error) - 1] = '\0';
+    }
+    if (bambudeck_ha_active_error_code != 0)
+    {
+        bambudeck_ha_dismissed_code = bambudeck_ha_active_error_code;
+    }
     bambudeck_ha_active_error[0] = '\0';
+    bambudeck_ha_active_error_code = 0;
     bambudeck_ha_pending_error_msg[0] = '\0';
     bambudeck_ha_pending_error_code = 0;
     bambudeck_ha_pending_error_show = false;
@@ -78,6 +91,12 @@ extern "C" inline void bambudeck_ha_dismiss_active_error(void)
 {
     bambudeck_ha_on_error_dismissed();
     bambudeck_ha_pending_error_hide = true;
+}
+
+extern "C" inline void bambudeck_ha_clear_dismissed_error(void)
+{
+    bambudeck_ha_dismissed_error[0] = '\0';
+    bambudeck_ha_dismissed_code = 0;
 }
 
 // Non-blocking FIFO command queue from UI -> HTTP worker (prevents rapid bursts dropping commands)
@@ -1024,13 +1043,18 @@ inline bool bambudeck_ha_poll_status_worker()
 
     if (hasError)
     {
-        // Don't re-show immediately if user just dismissed it in the last 5 seconds
-        if (millis() - bambudeck_ha_error_dismissed_time > 5000)
+        // Do not re-show an error the user already dismissed/confirmed while HA still keeps it active
+        bool alreadyDismissed = ((bambudeck_ha_dismissed_error[0] != '\0' && strcmp(bambudeck_ha_dismissed_error, errorText) == 0) ||
+                                 (errNum > 0 && errNum == bambudeck_ha_dismissed_code));
+        if (!alreadyDismissed && millis() - bambudeck_ha_error_dismissed_time > 5000)
         {
             if (strcmp(bambudeck_ha_active_error, errorText) != 0)
             {
                 strncpy(bambudeck_ha_active_error, errorText, sizeof(bambudeck_ha_active_error) - 1);
+                bambudeck_ha_active_error[sizeof(bambudeck_ha_active_error) - 1] = '\0';
+                bambudeck_ha_active_error_code = errNum;
                 strncpy(bambudeck_ha_pending_error_msg, errorText, sizeof(bambudeck_ha_pending_error_msg) - 1);
+                bambudeck_ha_pending_error_msg[sizeof(bambudeck_ha_pending_error_msg) - 1] = '\0';
                 bambudeck_ha_pending_error_style = btnStyle;
                 bambudeck_ha_pending_error_code = errNum;
                 bambudeck_ha_pending_error_show = true;
@@ -1040,9 +1064,11 @@ inline bool bambudeck_ha_poll_status_worker()
     }
     else
     {
-        if (bambudeck_ha_active_error[0] != '\0' || bambuStatus.print_error != 0)
+        bambudeck_ha_clear_dismissed_error();
+        if (bambudeck_ha_active_error[0] != '\0' || bambudeck_ha_active_error_code != 0 || bambuStatus.print_error != 0)
         {
             bambudeck_ha_active_error[0] = '\0';
+            bambudeck_ha_active_error_code = 0;
             bambudeck_ha_pending_error_code = 0;
             bambuStatus.print_error = 0;
             bambudeck_ha_pending_error_hide = true;

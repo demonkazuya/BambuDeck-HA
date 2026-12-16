@@ -360,6 +360,7 @@ inline void bambudeck_device_command_ams_control(lv_msg_t *m)
 
     if (strcmp(action, "resume") == 0)
     {
+        bambudeck_ha_clear_dismissed_error();
         bambudeck_ha_press_button("resume_printing");
         DynamicJsonDocument doc(256);
         if (strlen(bambudeck_selected_device_id) > 0)
@@ -395,15 +396,8 @@ inline void bambudeck_device_command_ams_control(lv_msg_t *m)
 inline void bambudeck_device_command_clean_print_error(lv_msg_t *m)
 {
     (void)m;
+    // Confirm only acknowledges/dismisses the alert locally so empty-AMS/runout pauses don't auto-resume and re-trigger
     bambudeck_ha_dismiss_active_error();
-    DynamicJsonDocument doc(256);
-    if (strlen(bambudeck_selected_device_id) > 0)
-        doc["device_id"] = (const char *)bambudeck_selected_device_id;
-    bambudeck_ha_call_service("bambu_lab", "done_load_filament", doc);
-    if (bambuStatus.print_status == BAMBUDECK_PRINT_STATUS_PAUSED)
-    {
-        bambudeck_ha_press_button("resume_printing");
-    }
     bambudeck_ha_poll_now = true;
 }
 
