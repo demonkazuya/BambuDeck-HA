@@ -338,8 +338,8 @@ inline bool bambudeck_fetch_ota_manifest(BambuDeckOtaManifest &manifest, String 
     }
 
     const char *urls[] = {
-        bambudeck_paths_firmware_ota_file,
-        "https://github.com/demonkazuya/BambuDeck-HA/releases/latest/download/ota.json"
+        "https://github.com/demonkazuya/BambuDeck-HA/releases/latest/download/ota.json",
+        bambudeck_paths_firmware_ota_file
     };
 
     bool fetched = false;
@@ -463,6 +463,12 @@ inline bool bambudeck_perform_ota_install(const BambuDeckOtaManifest &manifest, 
         http.end();
         return false;
     }
+
+    struct OtaHaPauseGuard
+    {
+        OtaHaPauseGuard() { bambudeck_ha_paused_for_ota = true; }
+        ~OtaHaPauseGuard() { bambudeck_ha_paused_for_ota = false; }
+    } otaPauseGuard;
 
     bambudeck_thumbnail_free();
     if (!Update.begin(manifest.sizeBytes, U_FLASH))

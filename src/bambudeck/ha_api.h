@@ -619,6 +619,9 @@ inline bool bambudeck_ha_poll_status_worker()
                  "'std': std | string"
                  "} | tojson }}";
 
+    if (tpl.length() == 0)
+        return false;
+
     // Pass tpl.c_str() (const char*) so ArduinoJson stores a zero-copy pointer and never overflows reqDoc!
     StaticJsonDocument<128> reqDoc;
     reqDoc["template"] = tpl.c_str();
@@ -1418,6 +1421,12 @@ inline void bambudeck_ha_worker_task(void *param)
     unsigned long lastPoll = millis();
     for (;;)
     {
+        if (bambudeck_ha_paused_for_ota)
+        {
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
+
         while (true)
         {
             char cmdPath[96] = "";

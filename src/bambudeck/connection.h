@@ -51,9 +51,15 @@ inline void bambudeck_ota_setup()
 
     ArduinoOTA.setHostname("bambudeck");
     ArduinoOTA.onStart([]() {
+        bambudeck_ha_paused_for_ota = true;
+        bambudeck_thumbnail_free();
         ConsoleInfo.println("[BambuDeck][OTA] ArduinoOTA update starting...");
     });
+    ArduinoOTA.onEnd([]() {
+        bambudeck_ha_paused_for_ota = false;
+    });
     ArduinoOTA.onError([](ota_error_t error) {
+        bambudeck_ha_paused_for_ota = false;
         ConsoleError.printf("[BambuDeck][OTA] ArduinoOTA Error[%u]\n", error);
     });
     ArduinoOTA.begin();
@@ -99,6 +105,10 @@ inline void bambudeck_ota_setup()
         "/update", HTTP_POST,
         []() {
             bool ok = !Update.hasError();
+            if (!ok)
+            {
+                bambudeck_ha_paused_for_ota = false;
+            }
             bambudeck_ota_server.sendHeader("Connection", "close");
             bambudeck_ota_server.send(ok ? 200 : 500, "text/html",
                                       ok ? "<html><body style='background:#141414;color:#00ae42;font-family:sans-serif;text-align:center;padding-top:40px;'><h2>OTA Update Success!</h2><p style='color:#eee;'>Rebooting BambuDeck...</p></body></html>"
@@ -112,6 +122,7 @@ inline void bambudeck_ota_setup()
             if (upload.status == UPLOAD_FILE_START)
             {
                 ConsoleInfo.printf("[BambuDeck][OTA] HTTP Upload Start: %s\n", upload.filename.c_str());
+                bambudeck_ha_paused_for_ota = true;
                 bambudeck_thumbnail_free();
                 Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH);
             }
@@ -130,8 +141,15 @@ inline void bambudeck_ota_setup()
                 }
                 else
                 {
+                    bambudeck_ha_paused_for_ota = false;
                     Update.printError(Serial);
                 }
+            }
+            else if (upload.status == UPLOAD_FILE_ABORTED)
+            {
+                Update.abort();
+                bambudeck_ha_paused_for_ota = false;
+                ConsoleError.println("[BambuDeck][OTA] HTTP Upload Aborted");
             }
         });
 

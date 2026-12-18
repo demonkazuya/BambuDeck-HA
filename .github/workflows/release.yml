@@ -18,11 +18,17 @@ jobs:
         with:
           python-version: '3.x'
 
-      - name: Install PlatformIO
-        run: pip install platformio
-
-      - name: Build firmware
-        run: pio run
+      - name: Install PlatformIO and build firmware if missing
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          if [ -f "dist/bambudeck.${VERSION}.bin" ] && [ -f "dist/bambudeck.bin" ] && [ -f "dist/ota.json" ]; then
+            echo "Using committed dist binaries for v${VERSION} so release assets match ota.json."
+          else
+            pip install platformio
+            pio run
+          fi
 
       - name: Publish GitHub Release
         env:

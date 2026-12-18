@@ -6,6 +6,7 @@
 BambuDeckBambuStatus bambuStatus;
 BambuDeckControlMode controlMode;
 BambuDeckConfig bambuDeckConfig;
+static volatile bool bambudeck_ha_paused_for_ota = false;
 
 inline void bambudeck_globals_init()
 {
