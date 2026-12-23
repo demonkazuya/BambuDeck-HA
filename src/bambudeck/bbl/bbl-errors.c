@@ -2,11 +2,23 @@
 #include <pgmspace.h>
 
 
-int hms_error_length = 2011;
+int hms_error_length = 2022;
 
 const char * const hms_error_keys[] PROGMEM = {
   "0500020000030012",
   "0500020000030013",
+  "0500030000020001",
+  "0500030000020002",
+  "0500030000020003",
+  "0500030000020004",
+  "0500030000020005",
+  "0500030000020006",
+  "0500030000020007",
+  "0500030000020008",
+  "0500030000020009",
+  "050003000002000A",
+  "050003000002000F",
+  "0700220000020017",
   "0700210000020002",
   "0702960000020002",
   "0703920000010001",
@@ -1108,7 +1120,6 @@ const char * const hms_error_keys[] PROGMEM = {
   "0703350000010001",
   "0703220000030001",
   "0700900000010003",
-  "0700220000020017",
   "0703920000020003",
   "0701930000020003",
   "0702930000020003",
@@ -2021,6 +2032,18 @@ const char * const hms_error_keys[] PROGMEM = {
 const char * const hms_error_values[] PROGMEM = {
   "",
   "",
+  "Firmware download failed. Restart the device and try again. If the issue persists, contact Customer Support.",
+  "Not enough internal storage on the device to download the new firmware. Free up space (such as deleting local models or video recordings) and try again.",
+  "Firmware download failed. Check the network connection and try again. If it fails repeatedly, contact Customer Support.",
+  "Firmware download failed. Check the network connection and try again. If it fails repeatedly, contact Customer Support.",
+  "Firmware download interrupted. Check the network connection and try again.",
+  "Firmware download failed. Try again later. If the issue persists, contact Customer Support.",
+  "Firmware download failed. Restart the device and try again. If the issue persists, contact Customer Support.",
+  "Firmware download failed. Check the device network status and try again once the connection is working.",
+  "Firmware download timed out. Check the Wi-Fi signal (try moving closer to the router) and try again.",
+  "Firmware download failed. Download it again or restart the device and try again. If the issue persists, contact Customer Support.",
+  "Firmware download failed. Check the device network status and try again once the connection is working.",
+  "AMS A slot 3 assist motor is stalled, due to excessive resistance in the tube between AMS and the printer.",
   "AMS A Slot 2 is empty; please insert a new filament.",
   "AMS C Environmental temperature is too low, which will affect the drying capability.",
   "AMS D The cooling fan of heater 1 is blocked, which may be due to the fan being stuck.",
@@ -3122,7 +3145,6 @@ const char * const hms_error_values[] PROGMEM = {
   "The temperature and humidity sensor has an error. The chip may be faulty.",
   "AMS D Slot 3 filament has run out. Please wait while old filament is purged.",
   "AMS A The exhaust valve 1 is not connected, which may be due to poor connector contact.",
-  "AMS A slot 3 assist motor is stalled, due to excessive resistance in the tube between AMS and the printer.",
   "The AMS D heater 1 cooling fan cannot start because the power adapter is not connected.",
   "The AMS B heater 2 cooling fan cannot start because the power adapter is not connected.",
   "The AMS C heater 2 cooling fan cannot start because the power adapter is not connected.",
@@ -4687,7 +4709,7 @@ const char * const device_error_values[] PROGMEM = {
   "Heatbed temperature malfunction",
   "The device has already been bound. Please unbind it and try again.",
   "AMS failed to pull back filament. This could be due to a stuck spool or the end of the filament being stuck in the path.",
-  "The MicroSD Card is write-protected. Please replace the MicroSD Card.",
+  "The SD card is write-protected. Please replace the SD Card.",
   "Cloud access is rejected. If you have tried multiple times and are still failing, please contact customer support.",
   "Extruding filament failed. The extruder might be clogged.",
   "Possible spaghetti failure was detected. Cleaning the build plate with detergent or drying the filament can effectively reduce the risk of spaghetti failure.",

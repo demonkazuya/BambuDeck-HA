@@ -216,7 +216,18 @@ void onBambuDeckPrintStatus(lv_event_t *e)
     lv_obj_t *target = lv_event_get_target(e);
     lv_obj_t **comp_homeComponent = lv_event_get_user_data(e);
 
-    ui_confirmPanel_hide();
+    static int lastStatusForConfirm = BAMBUDECK_PRINT_STATUS_IDLE;
+    bool wasActive = (lastStatusForConfirm == BAMBUDECK_PRINT_STATUS_RUNNING ||
+                      lastStatusForConfirm == BAMBUDECK_PRINT_STATUS_PAUSED ||
+                      lastStatusForConfirm == BAMBUDECK_PRINT_STATUS_PREPARE);
+    bool isNowInactive = (bambuStatus.print_status == BAMBUDECK_PRINT_STATUS_IDLE ||
+                          bambuStatus.print_status == BAMBUDECK_PRINT_STATUS_FINISHED ||
+                          bambuStatus.print_status == BAMBUDECK_PRINT_STATUS_FAILED);
+    if (wasActive && isNowInactive && bambuDeckConfig.currentScreenIndex == 0)
+    {
+        ui_confirmPanel_hide();
+    }
+    lastStatusForConfirm = bambuStatus.print_status;
 
     int displayPct = bambuStatus.mc_print_percent;
     if (displayPct == 0 && bambuStatus.total_layers > 0 && bambuStatus.current_layer > 0)
